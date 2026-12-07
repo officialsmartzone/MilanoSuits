@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Milano Suits</title>
+  <meta name="theme-color" content="#1a1a2e">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+<div id="root"></div>
+<script src="../assets/js/sheets.js"></script>
+<script src="../assets/js/auth.js"></script>
+<script src="../assets/js/app.js"></script>
+<script>
+
+(async function () {
+  const L = Layout.admin('rentals', 'عمليات التأجير'); if (!L) return;
+  let rentals = [];
+
+  L.el.innerHTML = `
+    <div class="page-header"><div class="page-header-title">📋 عمليات التأجير</div></div>
+    <div class="filters-bar"><div class="form-row">
+      <div class="form-group" style="margin:0"><label class="form-label">بحث</label><input id="q" class="form-control" placeholder="اسم المستأجر / الهاتف / كود البدلة / رقم العملية"></div>
+      <div class="form-group" style="margin:0"><label class="form-label">الحالة</label>
+        <select id="st" class="form-control"><option value="">الكل</option><option value="active">جارية</option><option value="late">متأخرة</option><option value="done">مُعادة</option></select></div>
+    </div></div>
+    <div class="card" id="list"></div>`;
+
+  async function load() { UI.loading(true); rentals = await Data.rentals(); UI.loading(false); render(); }
+
+  function render() {
+    const q = document.getElementById('q').value.trim().toLowerCase();
+    const st = document.getElementById('st').value;
+    const rows = rentals.slice().reverse().filter(r => {
+      const done = Rentals.isDone(r), late = Rentals.daysLate(r) > 0;
+      if (st === 'active' && (done || late)) return false;
+      if (st === 'late' && !late) return false;
+      if (st === 'done' && !done) return false;
+      return !q || [r.rental_id, r.suit_id, r.tenant_name, Fmt.phone(r.tenant_phone)].join(' ').toLowerCase().includes(q);
+    }).map(r => Object.assign([
+      UI.esc(r.rental_id), UI.esc(r.suit_id) + ' — ' + UI.esc(r.suit_type), UI.esc(r.tenant_name), UI.esc(Fmt.phone(r.tenant_phone)),
+      Fmt.ymd(r.checkout_date), Fmt.ymd(r.expected_return), Fmt.money(r.rental_price), Rentals.badge(r),
+      `<div class="table-actions"><button class="btn btn-outline btn-sm" data-act="view" data-id="${UI.esc(r.rental_id)}">تفاصيل</button>
+       ${Rentals.isDone(r) ? '' : `<button class="btn btn-success btn-sm" data-act="ret" data-id="${UI.esc(r.rental_id)}">استلام</button>`}</div>`
+    ], { cls: Rentals.rowClass(r) }));
+    document.getElementById('list').innerHTML =
+      UI.table(['رقم العملية', 'البدلة', 'المستأجر', 'الهاتف', 'الاستلام', 'الإرجاع المتوقع', 'السعر', 'الحالة', 'إجراءات'], rows, 'لا توجد عمليات مطابقة');
+  }
+
+  document.getElementById('q').oninput = render;
+  document.getElementById('st').onchange = render;
+  document.getElementById('list').addEventListener('click', e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const r = rentals.find(x => String(x.rental_id) === b.dataset.id); if (!r) return;
+    if (b.dataset.act === 'view') Rentals.details(r);
+    if (b.dataset.act === 'ret') Rentals.openReturn(r, load);
+  });
+  load();
+})();
+
+</script>
+</body>
+</html>
